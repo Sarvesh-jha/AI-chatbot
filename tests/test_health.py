@@ -59,3 +59,17 @@ def test_feedback_endpoint_records_entry(tmp_path: Path, monkeypatch) -> None:
     assert res.status_code == 201
     assert res.json()["status"] == "recorded"
     assert res.json()["id"] >= 1
+
+
+def test_upload_rejects_non_pdf_and_clear_session(tmp_path: Path, monkeypatch) -> None:
+    with _make_test_client(tmp_path, monkeypatch) as client:
+        bad_upload = client.post(
+            "/api/upload",
+            data={"session_id": "s-up"},
+            files={"file": ("notes.txt", b"hello", "text/plain")},
+        )
+        assert bad_upload.status_code == 400
+
+        cleared = client.delete("/api/session/s-up")
+        assert cleared.status_code == 200
+        assert cleared.json() == {"status": "cleared", "session_id": "s-up"}

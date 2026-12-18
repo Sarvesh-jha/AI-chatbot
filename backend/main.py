@@ -7,16 +7,17 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 import redis.asyncio as aioredis
 import structlog
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pinecone import Pinecone, PineconeException
+from pypdf.errors import PdfReadError
 from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -443,6 +444,57 @@ def create_app() -> FastAPI:
             rating=payload.rating,
         )
         return FeedbackResponse(status="recorded", id=row_id)
+
+    @application.post("/api/upload", tags=["session"])
+    async def upload_session_pdf(
+        request: Request,
+        file: Annotated[UploadFile, File(...)],
+        session_id: Annotated[str, Form()] = "default",
+    ) -> dict[str, Any]:
+        filename = (file.filename or "uploaded.pdf").strip()
+        if not filename.lower().endswith(".pdf"):
+            raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+        raw_bytes = await file.read()
+        if not raw_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+        if len(raw_bytes) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="PDF exceeds 15 MB limit.")
+
+        retriever: HybridRetriever = request.app.state.retriever
+        try:
+            chunks_indexed = await asyncio.to_thread(
+                retriever.session_store.add_pdf_bytes,
+                session_id,
+                filename,
+                raw_bytes,
+            )
+        except (PdfReadError, ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid PDF file: {exc}") from exc
+
+        if chunks_indexed == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="No extractable text found in the uploaded PDF.",
+            )
+
+        logger.info(
+            "session_pdf_indexed",
+            session_id=session_id,
+            filename=filename,
+            chunks=chunks_indexed,
+        )
+        return {
+            "status": "indexed",
+            "filename": filename,
+            "session_id": session_id,
+            "chunks": chunks_indexed,
+        }
+
+    @application.delete("/api/session/{session_id}", tags=["session"])
+    async def clear_session_history(session_id: str, request: Request) -> dict[str, str]:
+        cache: CacheManager = request.app.state.cache
+        await cache.clear_session(session_id)
+        return {"status": "cleared", "session_id": session_id}
 
     return application
 
