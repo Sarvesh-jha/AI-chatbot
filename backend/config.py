@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3"
     ollama_timeout_seconds: float = 60.0
 
+    fda_api_key: str = ""
+    ncbi_api_key: str = ""
+
     redis_url: str = "redis://localhost:6379/0"
     cache_ttl_seconds: int = 3600
     session_max_turns: int = 4

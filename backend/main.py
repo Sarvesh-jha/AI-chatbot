@@ -21,7 +21,9 @@ from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import Settings, get_settings
+from backend.drug_db import init_drug_db
 from backend.retriever import HybridRetriever
+from backend.router import QueryRouter
 from backend.schemas import (
     ChatRequest,
     ErrorResponse,
@@ -160,6 +162,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.retriever = await asyncio.to_thread(HybridRetriever.from_settings, settings)
 
     await asyncio.to_thread(_init_feedback_db, settings.runtime_db_path)
+    await asyncio.to_thread(init_drug_db, settings.runtime_db_path)
+    app.state.router = QueryRouter(
+        settings=settings,
+        http_client=app.state.http_client,
+        retriever=app.state.retriever,
+        db_path=settings.runtime_db_path,
+    )
 
     try:
         redis_client = aioredis.from_url(
@@ -270,41 +279,44 @@ def create_app() -> FastAPI:
 
         async def _event_generator() -> AsyncIterator[str]:
             started = time.perf_counter()
-            retriever: HybridRetriever = request.app.state.retriever
-            retrieval = await retriever.retrieve(payload.query, session_id=payload.session_id)
+            router: QueryRouter = request.app.state.router
+            route_result = await router.route_and_retrieve(
+                payload.query,
+                session_id=payload.session_id,
+            )
 
             yield _format_sse(
                 "meta",
                 {
-                    "route": "GENERAL_RAG",
+                    "route": route_result.route,
                     "cache_status": "MISS",
                     "session_id": payload.session_id,
-                    "retrieval_ms": retrieval.retrieval_ms,
+                    "retrieval_ms": route_result.retrieval_ms,
                 },
             )
 
-            if not retrieval.is_confident:
-                refusal = retrieval.refusal_message or ""
-                for token in refusal.split(" "):
-                    yield _format_sse("token", {"text": f"{token} "})
-                    await asyncio.sleep(0)
-                yield _format_sse("citations", {"citations": []})
+            if route_result.short_circuit_message:
+                text_out = route_result.short_circuit_message
+                citations_payload: list[dict[str, Any]] = []
             else:
-                citations = [c.model_dump() for c in retrieval.to_citations()]
-                preview = " ".join(chunk.content[:220] for chunk in retrieval.chunks[:2])
-                summary = f"Retrieved {len(retrieval.chunks)} verified chunks: {preview}"
-                for token in summary.split(" "):
-                    yield _format_sse("token", {"text": f"{token} "})
-                    await asyncio.sleep(0)
-                yield _format_sse("citations", {"citations": citations})
+                citations_payload = [c.model_dump() for c in route_result.citations]
+                text_out = (
+                    f"[{route_result.route}] Retrieved {len(route_result.citations)} "
+                    f"evidence source(s):\n{route_result.context_text[:600]}"
+                )
+
+            for token in text_out.split(" "):
+                yield _format_sse("token", {"text": f"{token} "})
+                await asyncio.sleep(0)
+            yield _format_sse("citations", {"citations": citations_payload})
 
             total_ms = round((time.perf_counter() - started) * 1000, 2)
             yield _format_sse(
                 "done",
                 {
-                    "route": "GENERAL_RAG",
+                    "route": route_result.route,
                     "cache_status": "MISS",
-                    "retrieval_ms": retrieval.retrieval_ms,
+                    "retrieval_ms": route_result.retrieval_ms,
                     "total_ms": total_ms,
                 },
             )
