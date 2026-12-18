@@ -1,9 +1,7 @@
-from langchain_community.document_loaders import PyPDFLoader, DirectoryLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.document_loaders import DirectoryLoader, PyPDFLoader
 from langchain_community.embeddings import HuggingFaceEmbeddings
-
-from typing import List
 from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
 # Extract data from PDF files
@@ -11,7 +9,7 @@ def load_pdf_file(data):
     loader = DirectoryLoader(
         data,
         glob="*.pdf",
-        loader_cls=PyPDFLoader
+        loader_cls=PyPDFLoader,
     )
 
     documents = loader.load()
@@ -19,14 +17,14 @@ def load_pdf_file(data):
 
 
 # Keep only minimal metadata
-def filter_to_minimal_docs(docs: List[Document]) -> List[Document]:
+def filter_to_minimal_docs(docs: list[Document]) -> list[Document]:
     """
     Return new Document objects containing only:
     - page_content
     - source and page metadata (when present)
     """
 
-    minimal_docs: List[Document] = []
+    minimal_docs: list[Document] = []
 
     for doc in docs:
         src = doc.metadata.get("source")
