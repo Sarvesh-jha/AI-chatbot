@@ -1,0 +1,107 @@
+[
+  {
+    "id": "q01",
+    "route": "GENERAL_RAG",
+    "question": "What is the primary mechanism of action of metformin in type 2 diabetes mellitus?",
+    "ground_truth": "Metformin activates AMP-activated protein kinase (AMPK), inhibits hepatic gluconeogenesis and glycogenolysis to reduce fasting hepatic glucose output, and improves peripheral insulin sensitivity and skeletal muscle glucose uptake without causing hypoglycemia.",
+    "expected_keywords": ["gluconeogenesis", "AMPK", "hepatic", "insulin sensitivity"]
+  },
+  {
+    "id": "q02",
+    "route": "GENERAL_RAG",
+    "question": "Why are ACE inhibitors like lisinopril associated with a dry cough and angioedema?",
+    "ground_truth": "ACE inhibitors block angiotensin-converting enzyme (kininase II), which normally degrades bradykinin and substance P. Accumulation of bradykinin in respiratory mucosa triggers a persistent dry cough and, rarely, life-threatening angioedema.",
+    "expected_keywords": ["bradykinin", "angioedema", "cough"]
+  },
+  {
+    "id": "q03",
+    "route": "GENERAL_RAG",
+    "question": "What is the mechanism of action and antidote for acetaminophen (paracetamol) overdose?",
+    "ground_truth": "In overdose, hepatic glucuronidation and sulfation saturate, shunting acetaminophen through CYP2E1 to form the toxic metabolite NAPQI, which depletes glutathione and causes centrilobular hepatic necrosis. N-acetylcysteine (NAC) is the specific antidote that replenishes hepatic glutathione.",
+    "expected_keywords": ["NAPQI", "glutathione", "N-acetylcysteine"]
+  },
+  {
+    "id": "q04",
+    "route": "GENERAL_RAG",
+    "question": "How do loop diuretics such as furosemide exert their diuretic effect, and what electrolyte disturbances do they cause?",
+    "ground_truth": "Furosemide inhibits the Na+/K+/2Cl- cotransporter (NKCC2) in the thick ascending limb of the loop of Henle, impairing medullary hypertonicity and producing potent diuresis. Common electrolyte abnormalities include hypokalemia, hyponatremia, hypomagnesemia, hypocalcemia, and metabolic alkalosis.",
+    "expected_keywords": ["NKCC2", "ascending limb", "hypokalemia", "magnesium"]
+  },
+  {
+    "id": "q05",
+    "route": "GENERAL_RAG",
+    "question": "What distinguishes acromegaly from gigantism clinically and pathophysiologically?",
+    "ground_truth": "Both conditions result from excess growth hormone (GH) secretion, usually from a somatotroph pituitary adenoma. Gigantism occurs before epiphyseal growth plate fusion in childhood causing tall stature, whereas acromegaly occurs after epiphyseal fusion in adults causing acral enlargement, coarse facial features, and organomegaly.",
+    "expected_keywords": ["growth hormone", "epiphyseal", "pituitary adenoma"]
+  },
+  {
+    "id": "q06",
+    "route": "GENERAL_RAG",
+    "question": "What is the pharmacological mechanism of beta-lactam antibiotics such as amoxicillin?",
+    "ground_truth": "Beta-lactam antibiotics bind irreversibly to penicillin-binding proteins (PBPs), inhibiting transpeptidation and cross-linking of peptidoglycan chains in the bacterial cell wall, leading to osmotic lysis and bactericidal activity.",
+    "expected_keywords": ["penicillin-binding proteins", "peptidoglycan", "transpeptidation"]
+  },
+  {
+    "id": "q07",
+    "route": "GENERAL_RAG",
+    "question": "How does heparin differ from warfarin in onset, monitoring, and reversal agent?",
+    "ground_truth": "Unfractionated heparin acts rapidly by potentiating antithrombin III to inhibit thrombin and Factor Xa, is monitored via aPTT, and is reversed by protamine sulfate. Warfarin acts slowly over days by inhibiting vitamin K epoxide reductase (VKOR) to impair synthesis of factors II, VII, IX, and X, is monitored via PT/INR, and is reversed with vitamin K and prothrombin complex concentrate.",
+    "expected_keywords": ["antithrombin", "protamine", "vitamin K", "INR"]
+  },
+  {
+    "id": "q08",
+    "route": "GENERAL_RAG",
+    "question": "What are the hallmark clinical features and emergency management of diabetic ketoacidosis (DKA)?",
+    "ground_truth": "DKA presents with hyperglycemia, high anion gap metabolic acidosis, ketonemia/ketonuria, Kussmaul respirations, dehydration, and abdominal pain. Emergency management centers on aggressive isotonic intravenous fluid resuscitation, continuous intravenous regular insulin infusion, and careful potassium replacement.",
+    "expected_keywords": ["anion gap", "insulin", "potassium", "fluids"]
+  },
+  {
+    "id": "q09",
+    "route": "GENERAL_RAG",
+    "question": "What is the role of levodopa combined with carbidopa in Parkinson disease?",
+    "ground_truth": "Levodopa crosses the blood-brain barrier and is decarboxylated to dopamine in the striatum to restore dopaminergic signaling. Carbidopa inhibits peripheral aromatic L-amino acid decarboxylase (DOPA decarboxylase), preventing peripheral conversion to dopamine, increasing CNS delivery, and reducing nausea and orthostatic hypotension.",
+    "expected_keywords": ["blood-brain barrier", "carbidopa", "decarboxylase", "dopamine"]
+  },
+  {
+    "id": "q10",
+    "route": "GENERAL_RAG",
+    "question": "What are the main adverse effects of chronic systemic corticosteroid therapy?",
+    "ground_truth": "Chronic systemic corticosteroids cause hypothalamic-pituitary-adrenal (HPA) axis suppression, Cushingoid habitus, hyperglycemia, osteoporosis, hypertension, peptic ulceration, skin thinning, cataracts, and increased susceptibility to infections.",
+    "expected_keywords": ["HPA", "osteoporosis", "hyperglycemia", "Cushing"]
+  },
+  {
+    "id": "q11",
+    "route": "DRUG_SAFETY",
+    "question": "Why is combining sildenafil with nitroglycerin contraindicated?",
+    "ground_truth": "Nitroglycerin donates nitric oxide to stimulate cGMP production while sildenafil inhibits PDE5-mediated cGMP breakdown, causing synergistic smooth muscle relaxation and profound, potentially fatal hypotension and myocardial ischemia.",
+    "expected_keywords": ["cGMP", "PDE5", "hypotension"]
+  },
+  {
+    "id": "q12",
+    "route": "DRUG_SAFETY",
+    "question": "What happens when ibuprofen is taken with warfarin?",
+    "ground_truth": "Ibuprofen inhibits platelet aggregation, causes gastric mucosal injury, and can displace or compete with warfarin metabolism, markedly increasing the risk of serious gastrointestinal bleeding and INR instability.",
+    "expected_keywords": ["bleeding", "INR", "platelet", "gastric"]
+  },
+  {
+    "id": "q13",
+    "route": "DRUG_SAFETY",
+    "question": "Why should omeprazole be used cautiously with clopidogrel?",
+    "ground_truth": "Omeprazole inhibits CYP2C19, the hepatic enzyme required to convert clopidogrel from a prodrug into its active antiplatelet metabolite, potentially reducing cardioprotective efficacy.",
+    "expected_keywords": ["CYP2C19", "prodrug", "antiplatelet"]
+  },
+  {
+    "id": "q14",
+    "route": "GENERAL_RAG",
+    "question": "How do proton pump inhibitors (PPIs) suppress gastric acid secretion?",
+    "ground_truth": "Proton pump inhibitors are prodrugs activated in the acidic canaliculi of gastric parietal cells that irreversibly bind and inhibit the H+/K+-ATPase proton pump, blocking the final common step of acid secretion.",
+    "expected_keywords": ["H+/K+-ATPase", "parietal", "irreversibly"]
+  },
+  {
+    "id": "q15",
+    "route": "GENERAL_RAG",
+    "question": "What is the mechanism of resistance and adverse effect profile of aminoglycosides like gentamicin?",
+    "ground_truth": "Aminoglycosides bind the bacterial 30S ribosomal subunit to inhibit protein synthesis and cause mRNA misreading; bacterial resistance mainly involves plasmid-mediated aminoglycoside-modifying enzymes. Major toxicities are dose-dependent nephrotoxicity and irreversible ototoxicity (vestibular and cochlear).",
+    "expected_keywords": ["30S", "nephrotoxicity", "ototoxicity"]
+  }
+]
