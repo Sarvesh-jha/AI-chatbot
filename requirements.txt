@@ -2,7 +2,6 @@ langchain==0.3.26
 langchain-pinecone==0.2.8
 langchain-community==0.3.26
 pinecone>=7.0.0
-flask==3.1.1
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.10.0
