@@ -236,10 +236,14 @@ class PineconeDenseSearcher:
         self._pc = Pinecone(api_key=api_key)
         self._index = self._pc.Index(index_name)
 
+    def encode_query(self, query: str) -> list[float]:
+        """Encode query string into normalized 384-dim vector."""
+        return [float(x) for x in self._embedder.encode(query, normalize_embeddings=True).tolist()]
+
     def search(self, query: str, top_k: int = 20) -> list[RetrievedChunk]:
         """Encode query to 384-dim vector and query Pinecone index."""
         try:
-            vector = self._embedder.encode(query, normalize_embeddings=True).tolist()
+            vector = self.encode_query(query)
             response = self._index.query(
                 vector=vector,
                 top_k=top_k,

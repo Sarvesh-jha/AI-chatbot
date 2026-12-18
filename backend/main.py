@@ -20,6 +20,7 @@ from pinecone import Pinecone, PineconeException
 from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from backend.cache import CacheManager
 from backend.config import Settings, get_settings
 from backend.drug_db import init_drug_db
 from backend.retriever import HybridRetriever
@@ -182,6 +183,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except (RedisError, OSError, TimeoutError) as exc:
         logger.warning("redis_unavailable_at_startup", error=str(exc))
 
+    dense_searcher = app.state.retriever.dense_searcher
+    embed_fn = getattr(dense_searcher, "encode_query", None) if dense_searcher else None
+    app.state.cache = CacheManager(
+        redis_client=app.state.redis_client,
+        ttl_seconds=settings.cache_ttl_seconds,
+        max_turns=settings.session_max_turns,
+        embed_fn=embed_fn,
+    )
+
     logger.info(
         "medipulse_startup_complete",
         version=settings.app_version,
@@ -280,16 +290,56 @@ def create_app() -> FastAPI:
         async def _event_generator() -> AsyncIterator[str]:
             started = time.perf_counter()
             router: QueryRouter = request.app.state.router
+            retriever: HybridRetriever = request.app.state.retriever
+            cache: CacheManager = request.app.state.cache
+
+            has_session_docs = retriever.session_store.has_documents(payload.session_id)
+            cache_scope = f"sess:{payload.session_id}" if has_session_docs else "global"
+
+            if payload.use_cache:
+                cached = await cache.get_cached_response(payload.query, scope=cache_scope)
+                if cached is not None:
+                    yield _format_sse(
+                        "meta",
+                        {
+                            "route": cached.route,
+                            "cache_status": "HIT",
+                            "session_id": payload.session_id,
+                            "retrieval_ms": 0.0,
+                        },
+                    )
+                    for token in cached.answer.split(" "):
+                        yield _format_sse("token", {"text": f"{token} "})
+                        await asyncio.sleep(0)
+                    yield _format_sse("citations", {"citations": cached.citations})
+                    await cache.append_session_turn(
+                        payload.session_id,
+                        payload.query,
+                        cached.answer,
+                    )
+                    total_ms = round((time.perf_counter() - started) * 1000, 2)
+                    yield _format_sse(
+                        "done",
+                        {
+                            "route": cached.route,
+                            "cache_status": "HIT",
+                            "retrieval_ms": 0.0,
+                            "total_ms": total_ms,
+                        },
+                    )
+                    return
+
             route_result = await router.route_and_retrieve(
                 payload.query,
                 session_id=payload.session_id,
             )
+            cache_status = "MISS" if payload.use_cache else "BYPASS"
 
             yield _format_sse(
                 "meta",
                 {
                     "route": route_result.route,
-                    "cache_status": "MISS",
+                    "cache_status": cache_status,
                     "session_id": payload.session_id,
                     "retrieval_ms": route_result.retrieval_ms,
                 },
@@ -304,18 +354,27 @@ def create_app() -> FastAPI:
                     f"[{route_result.route}] Retrieved {len(route_result.citations)} "
                     f"evidence source(s):\n{route_result.context_text[:600]}"
                 )
+                if payload.use_cache:
+                    await cache.set_cached_response(
+                        query=payload.query,
+                        answer=text_out,
+                        route=route_result.route,
+                        citations=citations_payload,
+                        scope=cache_scope,
+                    )
 
             for token in text_out.split(" "):
                 yield _format_sse("token", {"text": f"{token} "})
                 await asyncio.sleep(0)
             yield _format_sse("citations", {"citations": citations_payload})
+            await cache.append_session_turn(payload.session_id, payload.query, text_out)
 
             total_ms = round((time.perf_counter() - started) * 1000, 2)
             yield _format_sse(
                 "done",
                 {
                     "route": route_result.route,
-                    "cache_status": "MISS",
+                    "cache_status": cache_status,
                     "retrieval_ms": route_result.retrieval_ms,
                     "total_ms": total_ms,
                 },
