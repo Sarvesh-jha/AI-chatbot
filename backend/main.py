@@ -21,6 +21,7 @@ from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import Settings, get_settings
+from backend.retriever import HybridRetriever
 from backend.schemas import (
     ChatRequest,
     ErrorResponse,
@@ -156,10 +157,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.settings = settings
     app.state.http_client = httpx.AsyncClient(timeout=httpx.Timeout(15.0))
     app.state.redis_client = None
-    app.state.embeddings = None
-    app.state.retriever = None
-    app.state.bm25_index = None
-    app.state.reranker = None
+    app.state.retriever = await asyncio.to_thread(HybridRetriever.from_settings, settings)
 
     await asyncio.to_thread(_init_feedback_db, settings.runtime_db_path)
 
@@ -272,30 +270,41 @@ def create_app() -> FastAPI:
 
         async def _event_generator() -> AsyncIterator[str]:
             started = time.perf_counter()
+            retriever: HybridRetriever = request.app.state.retriever
+            retrieval = await retriever.retrieve(payload.query, session_id=payload.session_id)
+
             yield _format_sse(
                 "meta",
                 {
                     "route": "GENERAL_RAG",
                     "cache_status": "MISS",
                     "session_id": payload.session_id,
-                    "retrieval_ms": 0.0,
+                    "retrieval_ms": retrieval.retrieval_ms,
                 },
             )
-            message = (
-                "MediPulse AI FastAPI streaming skeleton is active. "
-                "Hybrid retrieval, routing, caching, and Ollama synthesis will be wired next."
-            )
-            for token in message.split(" "):
-                yield _format_sse("token", {"text": f"{token} "})
-                await asyncio.sleep(0)
-            yield _format_sse("citations", {"citations": []})
+
+            if not retrieval.is_confident:
+                refusal = retrieval.refusal_message or ""
+                for token in refusal.split(" "):
+                    yield _format_sse("token", {"text": f"{token} "})
+                    await asyncio.sleep(0)
+                yield _format_sse("citations", {"citations": []})
+            else:
+                citations = [c.model_dump() for c in retrieval.to_citations()]
+                preview = " ".join(chunk.content[:220] for chunk in retrieval.chunks[:2])
+                summary = f"Retrieved {len(retrieval.chunks)} verified chunks: {preview}"
+                for token in summary.split(" "):
+                    yield _format_sse("token", {"text": f"{token} "})
+                    await asyncio.sleep(0)
+                yield _format_sse("citations", {"citations": citations})
+
             total_ms = round((time.perf_counter() - started) * 1000, 2)
             yield _format_sse(
                 "done",
                 {
                     "route": "GENERAL_RAG",
                     "cache_status": "MISS",
-                    "retrieval_ms": 0.0,
+                    "retrieval_ms": retrieval.retrieval_ms,
                     "total_ms": total_ms,
                 },
             )
