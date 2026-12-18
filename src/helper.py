@@ -23,18 +23,27 @@ def filter_to_minimal_docs(docs: List[Document]) -> List[Document]:
     """
     Return new Document objects containing only:
     - page_content
-    - source metadata
+    - source and page metadata (when present)
     """
 
     minimal_docs: List[Document] = []
 
     for doc in docs:
         src = doc.metadata.get("source")
+        page = doc.metadata.get("page")
+        if page is None:
+            page = doc.metadata.get("page_label")
+
+        metadata: dict = {}
+        if src is not None:
+            metadata["source"] = src
+        if page is not None:
+            metadata["page"] = page
 
         minimal_docs.append(
             Document(
                 page_content=doc.page_content,
-                metadata={"source": src}
+                metadata=metadata,
             )
         )
 
