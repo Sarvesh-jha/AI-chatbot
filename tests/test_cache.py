@@ -11,6 +11,12 @@ from backend.main import create_app
 from backend.retriever import BM25Index
 
 
+class _StubLLM:
+    async def stream_answer(self, query, route_result, history=None):
+        for tok in ["Metformin ", "lowers ", "blood ", "sugar [KD.pdf, p. 4]."]:
+            yield tok
+
+
 class _FakeAsyncRedis:
     """Minimal in-memory fake mirroring redis.asyncio commands used by CacheManager."""
 
@@ -119,10 +125,11 @@ def test_chat_stream_cache_hit_returns_under_50ms(tmp_path, monkeypatch) -> None
 
     app = create_app()
     with TestClient(app) as client:
-        # Inject an in-memory BM25 record so the first query gets a cacheable grounded response.
+        # Inject an in-memory BM25 record and stub LLM so the first query caches cleanly.
         app.state.retriever.bm25_index = BM25Index(
             [{"content": "Metformin lowers blood sugar.", "source": "data/KD.pdf", "page": 3}]
         )
+        app.state.llm = _StubLLM()
 
         first = client.post(
             "/api/chat/stream",

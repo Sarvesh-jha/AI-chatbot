@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend.cache import CacheManager
 from backend.config import Settings, get_settings
 from backend.drug_db import init_drug_db
+from backend.llm import LLMUnavailableError, OllamaClient
 from backend.retriever import HybridRetriever
 from backend.router import QueryRouter
 from backend.schemas import (
@@ -191,6 +192,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         max_turns=settings.session_max_turns,
         embed_fn=embed_fn,
     )
+    app.state.llm = OllamaClient(
+        base_url=settings.ollama_base_url,
+        model=settings.ollama_model,
+        timeout_seconds=settings.ollama_timeout_seconds,
+    )
 
     logger.info(
         "medipulse_startup_complete",
@@ -348,26 +354,56 @@ def create_app() -> FastAPI:
             if route_result.short_circuit_message:
                 text_out = route_result.short_circuit_message
                 citations_payload: list[dict[str, Any]] = []
+                for token in text_out.split(" "):
+                    yield _format_sse("token", {"text": f"{token} "})
+                    await asyncio.sleep(0)
+                yield _format_sse("citations", {"citations": citations_payload})
+                await cache.append_session_turn(payload.session_id, payload.query, text_out)
             else:
+                llm: OllamaClient = request.app.state.llm
                 citations_payload = [c.model_dump() for c in route_result.citations]
-                text_out = (
-                    f"[{route_result.route}] Retrieved {len(route_result.citations)} "
-                    f"evidence source(s):\n{route_result.context_text[:600]}"
-                )
-                if payload.use_cache:
-                    await cache.set_cached_response(
-                        query=payload.query,
-                        answer=text_out,
-                        route=route_result.route,
-                        citations=citations_payload,
-                        scope=cache_scope,
-                    )
+                history = await cache.get_session_history(payload.session_id)
+                accumulated: list[str] = []
+                llm_succeeded = True
 
-            for token in text_out.split(" "):
-                yield _format_sse("token", {"text": f"{token} "})
-                await asyncio.sleep(0)
-            yield _format_sse("citations", {"citations": citations_payload})
-            await cache.append_session_turn(payload.session_id, payload.query, text_out)
+                try:
+                    async for token in llm.stream_answer(
+                        payload.query,
+                        route_result,
+                        history=history,
+                    ):
+                        accumulated.append(token)
+                        yield _format_sse("token", {"text": token})
+                except LLMUnavailableError as exc:
+                    llm_succeeded = False
+                    yield _format_sse("error", {"detail": str(exc)})
+                    fallback_msg = (
+                        f"Local LLM ({request.app.state.settings.ollama_model}) is currently "
+                        "unavailable. Verified clinical evidence retrieved:\n\n"
+                        f"{route_result.context_text[:800]}"
+                    )
+                    accumulated = [fallback_msg]
+                    for word in fallback_msg.split(" "):
+                        yield _format_sse("token", {"text": f"{word} "})
+                        await asyncio.sleep(0)
+
+                full_answer = "".join(accumulated).strip()
+                yield _format_sse("citations", {"citations": citations_payload})
+
+                if llm_succeeded and full_answer:
+                    if payload.use_cache:
+                        await cache.set_cached_response(
+                            query=payload.query,
+                            answer=full_answer,
+                            route=route_result.route,
+                            citations=citations_payload,
+                            scope=cache_scope,
+                        )
+                    await cache.append_session_turn(
+                        payload.session_id,
+                        payload.query,
+                        full_answer,
+                    )
 
             total_ms = round((time.perf_counter() - started) * 1000, 2)
             yield _format_sse(
